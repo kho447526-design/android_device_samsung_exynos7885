@@ -9,10 +9,10 @@ jobs:
     timeout-minutes: 120
 
     steps:
-      - name: 1. Cài đặt công cụ Build Android
+      - name: 1. Cài đặt công cụ Build Android & Go
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg golang-go gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3
 
       - name: 2. Tải siêu nhanh các Repo cốt lõi để build Vendor
         run: |
@@ -39,6 +39,11 @@ jobs:
           git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_system_sepolicy.git" system/sepolicy
           git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_system_core.git" system/core
           git clone --depth=1 "$GH/LineageOS/android_external_selinux.git" external/selinux
+          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_prebuilts_build-tools.git" prebuilts/build-tools
+
+          # Liên kết Go hệ thống vào prebuilts/go/linux-x86 để Soong chạy ngay
+          mkdir -p prebuilts/go/linux-x86
+          ln -sf /usr/lib/go/* prebuilts/go/linux-x86/
 
       - name: 3. Áp dụng bản vá tương thích GSI Android 17 & Sửa đường dẫn Eureka
         run: |
@@ -72,10 +77,7 @@ jobs:
         run: |
           cd ~/android/lineage
           source build/envsetup.sh
-          TARGET=$(grep -h "COMMON_LUNCH_CHOICES" device/samsung/exynos7885/a10/AndroidProducts.mk | grep -oE '[a-zA-Z0-9_]+a10-userdebug' | head -n 1)
-          if [ -z "$TARGET" ]; then TARGET="lineage_a10-userdebug"; fi
-          echo "Dang build target: $TARGET"
-          lunch "$TARGET"
+          lunch lineage_a10-userdebug
           mka vendorimage -j$(nproc --all)
 
       - name: 5. Đóng gói file Flashable ZIP cho TWRP/OrangeFox
