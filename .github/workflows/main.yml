@@ -40,9 +40,21 @@ jobs:
           git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_system_core.git" system/core
           git clone --depth=1 "$GH/LineageOS/android_external_selinux.git" external/selinux
 
-      - name: 3. Áp dụng bản vá tương thích GSI Android 17
+      - name: 3. Áp dụng bản vá tương thích GSI Android 17 & Sửa đường dẫn Eureka
         run: |
           cd ~/android/lineage
+          
+          # Tạo liên kết đường dẫn chuẩn mà script của Eureka yêu cầu
+          ln -sfn $(pwd)/device/samsung/exynos7885/universal7885-common device/samsung/universal7885-common
+          ln -sfn $(pwd)/device/samsung/exynos7885/a10 device/samsung/a10
+          
+          # Vô hiệu hóa tự động clone local_manifests trong vendorsetup.sh
+          VENDORSETUP="device/samsung/exynos7885/universal7885-common/vendorsetup.sh"
+          if [ -f "$VENDORSETUP" ]; then
+            sed -i '/git clone/d' "$VENDORSETUP"
+            sed -i '/exit 1/d' "$VENDORSETUP"
+          fi
+
           COMMON_MK="device/samsung/exynos7885/universal7885-common/BoardConfigCommon.mk"
           
           # Đổi định dạng vendor sang ext4 để dễ mod trực tiếp trên điện thoại
