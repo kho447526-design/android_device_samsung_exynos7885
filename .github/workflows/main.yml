@@ -1,4 +1,4 @@
-name: Build Custom Vendor A10 (Android 13 Base for A17 GSI)
+name: Build Custom Vendor A10 (Fast Minimal Build)
 
 on:
   workflow_dispatch:
@@ -6,57 +6,54 @@ on:
 jobs:
   build_vendor:
     runs-on: ubuntu-22.04
-    timeout-minutes: 240
+    timeout-minutes: 120
 
     steps:
       - name: 1. Cài đặt công cụ Build Android
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush repo rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3
 
-      - name: 2. Khởi tạo Repo LineageOS 20 (Android 13)
+      - name: 2. Tải siêu nhanh các Repo cốt lõi để build Vendor
         run: |
           mkdir -p ~/android/lineage
           cd ~/android/lineage
-          git config --global user.name "kho447526-design"
-          git config --global user.email "builder@github.com"
-          git config --global color.ui false
-          MANIFEST_URL="https://github.com""/LineageOS/android.git"
-          repo init -u "$MANIFEST_URL" -b lineage-20.0 --depth=1
+          GH="https://github.com"
+          
+          # 1. Device, Vendor & Hardware của Galaxy A10 (Exynos 7885)
+          git clone --depth=1 -b android-13 "$GH/kho447526-design/android_device_samsung_exynos7885.git" device/samsung/exynos7885
+          git clone --depth=1 -b android-13 "$GH/eurekadevelopment/proprietary_vendor_samsung_exynos7885.git" vendor/samsung/exynos7885
+          git clone --depth=1 -b lineage-20 "$GH/LineageOS/android_hardware_samsung.git" hardware/samsung
+          git clone --depth=1 -b android-13 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_interfaces.git" hardware/samsung_slsi-linaro/interfaces
+          git clone --depth=1 -b android-13 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_openmax.git" hardware/samsung_slsi-linaro/openmax
 
-      - name: 3. Thêm Local Manifest cho Galaxy A10 (Nhánh android-13)
-        run: |
-          mkdir -p ~/android/lineage/.repo/local_manifests
-          cat << 'EOF' > ~/android/lineage/.repo/local_manifests/a10.xml
-          <?xml version="1.0" encoding="UTF-8"?>
-          <manifest>
-            <project name="kho447526-design/android_device_samsung_exynos7885" path="device/samsung/exynos7885" remote="github" revision="android-13" />
-            <project name="eurekadevelopment/proprietary_vendor_samsung_exynos7885" path="vendor/samsung/exynos7885" remote="github" revision="android-13" />
-            <project name="LineageOS/android_hardware_samsung" path="hardware/samsung" remote="github" revision="lineage-20" />
-            <project name="eurekadevelopment/android_hardware_samsung_slsi-linaro_interfaces" path="hardware/samsung_slsi-linaro/interfaces" remote="github" revision="android-13" />
-            <project name="eurekadevelopment/android_hardware_samsung_slsi-linaro_openmax" path="hardware/samsung_slsi-linaro/openmax" remote="github" revision="android-13" />
-          </manifest>
-          EOF
+          # 2. Hệ thống Build tối thiểu của LineageOS 20 (Android 13)
+          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_build.git" build/make
+          ln -s build/make/core/root.mk Makefile
+          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_build_soong.git" build/soong
+          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_build_blueprint.git" build/blueprint
+          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_vendor_lineage.git" vendor/lineage
+          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_system_sepolicy.git" system/sepolicy
+          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_system_core.git" system/core
+          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_external_selinux.git" external/selinux
 
-      - name: 4. Sync Source Code (Tối ưu dung lượng)
-        run: |
-          cd ~/android/lineage
-          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
-
-      - name: 5. Áp dụng bản vá tương thích GSI Android 17
+      - name: 3. Áp dụng bản vá tương thích GSI Android 17
         run: |
           cd ~/android/lineage
           COMMON_MK="device/samsung/exynos7885/universal7885-common/BoardConfigCommon.mk"
           
+          # Đổi định dạng vendor sang ext4 để dễ mod trực tiếp trên điện thoại
           sed -i 's/BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := erofs/BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4/g' "$COMMON_MK" || true
           
+          # Ép mức API xuất xưởng & bật VNDK chuẩn cho GSI Android 17
           if ! grep -q "BOARD_VNDK_VERSION" "$COMMON_MK"; then
             echo "BOARD_VNDK_VERSION := current" >> "$COMMON_MK"
           fi
           
+          # Bỏ qua kiểm tra prebuilt kernel vì chỉ build vendor
           sed -i 's/TARGET_PREBUILT_KERNEL/#TARGET_PREBUILT_KERNEL/g' device/samsung/exynos7885/a10/BoardConfig.mk || true
 
-      - name: 6. Biên dịch Vendor Image
+      - name: 4. Biên dịch Vendor Image
         run: |
           cd ~/android/lineage
           source build/envsetup.sh
@@ -66,7 +63,7 @@ jobs:
           lunch "$TARGET"
           mka vendorimage -j$(nproc --all)
 
-      - name: 7. Đóng gói file Flashable ZIP cho TWRP/OrangeFox
+      - name: 5. Đóng gói file Flashable ZIP cho TWRP/OrangeFox
         run: |
           mkdir -p ~/flashable/META-INF/com/google/android
           cp ~/android/lineage/out/target/product/a10/vendor.img ~/flashable/vendor.img
@@ -90,7 +87,7 @@ jobs:
           cd ~/flashable
           zip -r9 ~/Custom_Vendor_A10_A13Base_For_A17GSI.zip .
 
-      - name: 8. Tải lên Artifact
+      - name: 6. Tải lên Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Custom-Vendor-A10-A17GSI
