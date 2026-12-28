@@ -29,8 +29,11 @@ jobs:
 
           # 2. Hệ thống Build tối thiểu của LineageOS 20 (Android 13)
           git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_build.git" build/make
-          ln -s build/make/core/root.mk Makefile
+          ln -sf build/make/core/root.mk Makefile
+          ln -sf make/envsetup.sh build/envsetup.sh
           git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_build_soong.git" build/soong
+          ln -sf soong/root.bp Android.bp
+          ln -sf soong/bootstrap.bash bootstrap.bash
           git clone --depth=1 "$GH/LineageOS/android_build_blueprint.git" build/blueprint
           git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_vendor_lineage.git" vendor/lineage
           git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_system_sepolicy.git" system/sepolicy
