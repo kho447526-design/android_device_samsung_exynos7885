@@ -22,7 +22,7 @@ jobs:
           
           # 1. Device, Vendor & Hardware của Galaxy A10 (Exynos 7885)
           git clone --depth=1 -b android-13 "$GH/kho447526-design/android_device_samsung_exynos7885.git" device/samsung/exynos7885
-          git clone --depth=1 -b android-13 "$GH/eurekadevelopment/proprietary_vendor_samsung_exynos7885.git" vendor/samsung/exynos7885
+          git clone --depth=1 -b android-13 "$GH/eurekadevelopment/android_vendor_samsung_exynos7885.git" vendor/samsung/exynos7885
           git clone --depth=1 -b lineage-20 "$GH/LineageOS/android_hardware_samsung.git" hardware/samsung
           git clone --depth=1 -b android-13 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_interfaces.git" hardware/samsung_slsi-linaro/interfaces
           git clone --depth=1 -b android-13 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_openmax.git" hardware/samsung_slsi-linaro/openmax
