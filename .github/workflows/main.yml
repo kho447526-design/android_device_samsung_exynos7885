@@ -35,7 +35,7 @@ jobs:
           git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_vendor_lineage.git" vendor/lineage
           git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_system_sepolicy.git" system/sepolicy
           git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_system_core.git" system/core
-          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_external_selinux.git" external/selinux
+          git clone --depth=1 "$GH/LineageOS/android_external_selinux.git" external/selinux
 
       - name: 3. Áp dụng bản vá tương thích GSI Android 17
         run: |
