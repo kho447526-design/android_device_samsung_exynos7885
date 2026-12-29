@@ -22,8 +22,8 @@ jobs:
           git config --global user.email "builder@github.com"
           git config --global color.ui false
           
-          MANIFEST_URL="https://github.com""/LineageOS/android.git"
-          repo init -u "$MANIFEST_URL" -b lineage-20.0 --depth=1
+          GH="https://github.com"
+          repo init -u "$GH/LineageOS/android.git" -b lineage-20.0 --depth=1
 
           mkdir -p .repo/local_manifests
           cat << 'EOF' > .repo/local_manifests/a10.xml
@@ -32,12 +32,10 @@ jobs:
             <project name="kho447526-design/android_device_samsung_exynos7885" path="device/samsung/exynos7885" remote="github" revision="android-13" />
             <project name="eurekadevelopment/android_vendor_samsung_exynos7885" path="vendor/samsung/exynos7885" remote="github" revision="android-13" />
             <project name="LineageOS/android_hardware_samsung" path="hardware/samsung" remote="github" revision="lineage-20" />
-            <project name="eurekadevelopment/android_hardware_samsung_slsi-linaro_interfaces" path="hardware/samsung_slsi-linaro/interfaces" remote="github" revision="master" />
-            <project name="eurekadevelopment/android_hardware_samsung_slsi-linaro_openmax" path="hardware/samsung_slsi-linaro/openmax" remote="github" revision="master" />
           </manifest>
           EOF
 
-          # Chỉ sync các thư mục cần thiết để build vendor (bỏ qua apps, frameworks, packages nặng)
+          # Chỉ sync các thư mục cần thiết để build vendor
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags \
             build/make build/soong build/blueprint \
             prebuilts/build-tools prebuilts/go/linux-x86 prebuilts/clang/host/linux-x86 prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 prebuilts/misc prebuilts/tools-lineage \
@@ -45,7 +43,11 @@ jobs:
             system/core system/sepolicy system/extras system/libbase system/logging system/unwinding system/tools/mkbootimg \
             bionic libnativehelper hardware/interfaces hardware/libhardware hardware/libhardware_legacy \
             vendor/lineage \
-            device/samsung/exynos7885 vendor/samsung/exynos7885 hardware/samsung hardware/samsung_slsi-linaro/interfaces hardware/samsung_slsi-linaro/openmax
+            device/samsung/exynos7885 vendor/samsung/exynos7885 hardware/samsung
+
+          # Clone trực tiếp 2 repo SLSI theo nhánh mặc định
+          git clone --depth=1 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_interfaces.git" hardware/samsung_slsi-linaro/interfaces
+          git clone --depth=1 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_openmax.git" hardware/samsung_slsi-linaro/openmax
 
       - name: 3. Áp dụng bản vá tương thích GSI Android 17 & Sửa đường dẫn Eureka
         run: |
