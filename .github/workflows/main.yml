@@ -12,17 +12,7 @@ jobs:
     timeout-minutes: 300
 
     steps:
-      - name: 1. Giải phóng tối đa dung lượng ổ cứng Runner
-        uses: easimon/maximize-build-space@v10
-        with:
-          root-reserve-mb: 4096
-          swap-size-mb: 8192
-          remove-dotnet: 'true'
-          remove-android: 'true'
-          remove-haskell: 'true'
-          remove-codeql: 'true'
-
-      - name: 2. Cài đặt công cụ Build Android
+      - name: 1. Cài đặt công cụ Build Android
         shell: bash
         run: |
           sudo apt-get update
@@ -32,7 +22,7 @@ jobs:
             libxml2-utils lzop pngcrush repo rsync schedtool squashfs-tools xsltproc zip zlib1g-dev \
             python3 python-is-python3 android-sdk-libsparse-utils
 
-      - name: 3. Tải Source Device/Vendor A10 & Bộ khung LineageOS 20
+      - name: 2. Tải Source Device/Vendor A10 & Bộ khung LineageOS 20
         shell: bash
         run: |
           mkdir -p ~/android/lineage
@@ -80,7 +70,7 @@ jobs:
 
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags $VALID_PROJECTS
 
-      - name: 4. Áp dụng bản vá tương thích GSI Android 17 & Sửa đường dẫn Eureka
+      - name: 3. Áp dụng bản vá tương thích GSI Android 17 & Sửa đường dẫn Eureka
         shell: bash
         run: |
           cd ~/android/lineage
@@ -121,7 +111,7 @@ jobs:
             sed -i 's/BOARD_PREBUILT_DTBOIMAGE/#BOARD_PREBUILT_DTBOIMAGE/g' "$A10_MK"
           fi
 
-      - name: 5. Biên dịch Vendor Image (Auto-Heal Loop tự động sửa lỗi)
+      - name: 4. Biên dịch Vendor Image (Auto-Heal Loop tự động sửa lỗi)
         shell: bash
         run: |
           cd ~/android/lineage
@@ -196,19 +186,33 @@ jobs:
             fi
           done
 
-      - name: 6. Đóng gói file Flashable ZIP cho TWRP/OrangeFox
+      - name: 5. Đóng gói file Flashable ZIP cho TWRP/OrangeFox
         shell: bash
         run: |
           mkdir -p ~/flashable/META-INF/com/google/android
           simg2img ~/android/lineage/out/target/product/a10/vendor.img ~/flashable/vendor.img || cp ~/android/lineage/out/target/product/a10/vendor.img ~/flashable/vendor.img
-          printf '#!/sbin/sh\nOUTFD=/proc/self/fd/$2\nZIPFILE=$3\nui_print() { echo -e "ui_print $1\\nui_print" >> $OUTFD; }\nui_print "Flashing Custom Vendor A10 (A17 GSI)..."\nVENDOR_BLK=""\nfor p in /dev/block/by-name/vendor /dev/block/by-name/VENDOR /dev/block/platform/13500000.dwmmc0/by-name/VENDOR /dev/block/platform/13500000.dwmmc0/by-name/vendor; do\n  if [ -e "$p" ]; then VENDOR_BLK="$p"; break; fi\ndone\nif [ -z "$VENDOR_BLK" ]; then ui_print "ERROR: Vendor partition not found!"; exit 1; fi\nui_print "Writing to $VENDOR_BLK..."\nunzip -p "$ZIPFILE" "vendor.img" > "$VENDOR_BLK"\nsync\nui_print "Done!"\nexit 0\n' > ~/flashable/META-INF/com/google/android/update-binary
+          echo '#!/sbin/sh' > ~/flashable/META-INF/com/google/android/update-binary
+          echo 'OUTFD=/proc/self/fd/$2' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'ZIPFILE=$3' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'ui_print() { echo -e "ui_print $1\nui_print" >> $OUTFD; }' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'ui_print "Flashing Custom Vendor A10 (A17 GSI)..."' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'VENDOR_BLK=""' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'for p in /dev/block/by-name/vendor /dev/block/by-name/VENDOR /dev/block/platform/13500000.dwmmc0/by-name/VENDOR /dev/block/platform/13500000.dwmmc0/by-name/vendor; do' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo '  if [ -e "$p" ]; then VENDOR_BLK="$p"; break; fi' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'done' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'if [ -z "$VENDOR_BLK" ]; then ui_print "ERROR: Vendor partition not found!"; exit 1; fi' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'ui_print "Writing to $VENDOR_BLK..."' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'unzip -p "$ZIPFILE" "vendor.img" > "$VENDOR_BLK"' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'sync' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'ui_print "Done!"' >> ~/flashable/META-INF/com/google/android/update-binary
+          echo 'exit 0' >> ~/flashable/META-INF/com/google/android/update-binary
           echo "#dummy" > ~/flashable/META-INF/com/google/android/updater-script
-          Hãy thận trọng khi sử dụng mã.
           chmod 755 ~/flashable/META-INF/com/google/android/update-binary
           cd ~/flashable
           zip -r9 ~/Custom_Vendor_A10_A13Base_For_A17GSI.zip .
-      - name: 7. Tải lên Artifact
-        uses: actions/upload-artifact@v4 
+
+      - name: 6. Tải lên Artifact
+        uses: actions/upload-artifact@v4
         with:
-            name: Custom-Vendor-A10-A17GSI
-            path: ~/Custom_Vendor_A10_A13Base_For_A17GSI.zip
+          name: Custom-Vendor-A10-A17GSI
+          path: ~/Custom_Vendor_A10_A13Base_For_A17GSI.zip
