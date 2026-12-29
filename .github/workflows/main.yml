@@ -53,9 +53,11 @@ jobs:
         run: |
           cd ~/android/lineage
           
-          # Tạo liên kết đường dẫn chuẩn mà script của Eureka yêu cầu
+          # Tạo liên kết đường dẫn chuẩn mà script của Eureka yêu cầu (cả device và vendor)
           ln -sfn $(pwd)/device/samsung/exynos7885/universal7885-common device/samsung/universal7885-common
           ln -sfn $(pwd)/device/samsung/exynos7885/a10 device/samsung/a10
+          ln -sfn $(pwd)/vendor/samsung/exynos7885/universal7885-common vendor/samsung/universal7885-common
+          ln -sfn $(pwd)/vendor/samsung/exynos7885/a10 vendor/samsung/a10
           
           # Vô hiệu hóa tự động clone local_manifests trong vendorsetup.sh
           VENDORSETUP="device/samsung/exynos7885/universal7885-common/vendorsetup.sh"
