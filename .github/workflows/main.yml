@@ -12,9 +12,10 @@ jobs:
     timeout-minutes: 300
 
     steps:
-      - name: 1. Cài đặt công cụ Build Android
+      - name: Tải Source Device/Vendor A10 & Bộ khung LineageOS 20
         shell: bash
         run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
             git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev \
@@ -22,19 +23,13 @@ jobs:
             libxml2-utils lzop pngcrush repo rsync schedtool squashfs-tools xsltproc zip zlib1g-dev \
             python3 python-is-python3 android-sdk-libsparse-utils
 
-      - name: 2. Tải Source Device/Vendor A10 & Bộ khung LineageOS 20
-        shell: bash
-        run: |
-          mkdir -p ~/android/lineage
-          cd ~/android/lineage
-
+          mkdir -p ~/android/lineage && cd ~/android/lineage
           git config --global user.name "kho447526-design"
           git config --global user.email "builder@github.com"
           git config --global color.ui false
 
           GH="https://github.com"
           repo init -u "$GH/LineageOS/android.git" -b lineage-20.0 --depth=1
-
           git clone --depth=1 -b android-13 "$GH/kho447526-design/android_device_samsung_exynos7885.git" device/samsung/exynos7885
           git clone --depth=1 -b android-13 "$GH/eurekadevelopment/android_vendor_samsung_exynos7885.git" vendor/samsung/exynos7885
           git clone --depth=1 -b lineage-20 "$GH/LineageOS/android_hardware_samsung.git" hardware/samsung
@@ -42,91 +37,52 @@ jobs:
           git clone --depth=1 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_openmax.git" hardware/samsung_slsi-linaro/openmax || true
 
           repo list -p > all_projects.txt
-
-          WANTED_PROJECTS="build/make build/soong build/blueprint build/bazel build/bazel_common_rules \
-          prebuilts/build-tools prebuilts/go/linux-x86 prebuilts/clang/host/linux-x86 \
-          prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 \
-          prebuilts/misc prebuilts/tools-lineage prebuilts/jdk/jdk11 \
-          prebuilts/vndk/v28 prebuilts/vndk/v29 prebuilts/vndk/v30 prebuilts/vndk/v31 prebuilts/vndk/v32 \
-          frameworks/native frameworks/av frameworks/base frameworks/hardware/interfaces frameworks/opt/net/wifi frameworks/opt/telephony \
-          external/golang-protobuf external/starlark-go external/selinux external/e2fsprogs external/f2fs-tools \
-          external/lz4 external/zlib external/libcxx external/libcxxabi external/compiler-rt external/jemalloc_new \
-          external/protobuf external/sqlite external/fmtlib external/jsoncpp external/boringssl external/pcre \
-          external/libcap external/minijail external/avb external/fec external/squashfs-tools external/erofs-utils \
-          external/toybox external/mksh \
-          system/core system/sepolicy system/extras system/libbase system/logging system/unwinding \
-          system/tools/mkbootimg system/tools/aidl system/tools/hidl system/tools/xsdc \
-          system/libhidl system/libhwbinder system/libfmq system/media system/security system/apex \
-          system/linkerconfig system/bt system/netd system/vold \
-          bionic libnativehelper hardware/interfaces hardware/libhardware hardware/libhardware_legacy \
-          hardware/lineage/interfaces hardware/broadcom/libbt hardware/ril vendor/lineage"
+          WANTED_PROJECTS="build/make build/soong build/blueprint build/bazel build/bazel_common_rules prebuilts/build-tools prebuilts/go/linux-x86 prebuilts/clang/host/linux-x86 prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 prebuilts/misc prebuilts/tools-lineage prebuilts/jdk/jdk11 prebuilts/vndk/v28 prebuilts/vndk/v29 prebuilts/vndk/v30 prebuilts/vndk/v31 prebuilts/vndk/v32 frameworks/native frameworks/av frameworks/hardware/interfaces frameworks/opt/net/wifi frameworks/opt/telephony external/golang-protobuf external/starlark-go external/selinux external/e2fsprogs external/f2fs-tools external/lz4 external/zlib external/libcxx external/libcxxabi external/compiler-rt external/jemalloc_new external/protobuf external/sqlite external/fmtlib external/jsoncpp external/boringssl external/pcre external/libcap external/minijail external/avb external/fec external/squashfs-tools external/erofs-utils external/toybox external/mksh system/core system/sepolicy system/extras system/libbase system/logging system/unwinding system/tools/mkbootimg system/tools/aidl system/tools/hidl system/tools/xsdc system/libhidl system/libhwbinder system/libfmq system/media system/security system/apex system/linkerconfig system/bt system/netd system/vold bionic libnativehelper hardware/interfaces hardware/libhardware hardware/libhardware_legacy hardware/lineage/interfaces hardware/broadcom/libbt hardware/ril vendor/lineage"
 
           VALID_PROJECTS=""
           for p in $WANTED_PROJECTS; do
-            if grep -qx "$p" all_projects.txt; then
-              VALID_PROJECTS="$VALID_PROJECTS $p"
-            fi
+            if grep -qx "$p" all_projects.txt; then VALID_PROJECTS="$VALID_PROJECTS $p"; fi
           done
+          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune $VALID_PROJECTS
 
-          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags $VALID_PROJECTS
-
-      - name: 3. Áp dụng bản vá tương thích GSI Android 17 & Sửa đường dẫn Eureka
+      - name: Áp dụng bản vá tương thích GSI Android 17 & Sửa đường dẫn Eureka
         shell: bash
         run: |
           cd ~/android/lineage
-
           for dir in device/samsung/exynos7885/*; do
             name=$(basename "$dir")
-            if [ -d "$dir" ] && [ "$name" != ".git" ]; then
-              ln -sfn "$(pwd)/$dir" "device/samsung/$name"
-            fi
+            if [ -d "$dir" ] && [ "$name" != ".git" ]; then ln -sfn "$(pwd)/$dir" "device/samsung/$name"; fi
           done
-
           for dir in vendor/samsung/exynos7885/*; do
             name=$(basename "$dir")
-            if [ -d "$dir" ] && [ "$name" != ".git" ]; then
-              ln -sfn "$(pwd)/$dir" "vendor/samsung/$name"
-            fi
+            if [ -d "$dir" ] && [ "$name" != ".git" ]; then ln -sfn "$(pwd)/$dir" "vendor/samsung/$name"; fi
           done
 
           VENDORSETUP="device/samsung/exynos7885/universal7885-common/vendorsetup.sh"
-          if [ -f "$VENDORSETUP" ]; then
-            sed -i '/git clone/d' "$VENDORSETUP"
-            sed -i '/exit 1/d' "$VENDORSETUP"
-          fi
+          if [ -f "$VENDORSETUP" ]; then sed -i '/git clone/d;/exit 1/d' "$VENDORSETUP"; fi
 
           COMMON_MK="device/samsung/exynos7885/universal7885-common/BoardConfigCommon.mk"
           A10_MK="device/samsung/exynos7885/a10/BoardConfig.mk"
-
           if [ -f "$COMMON_MK" ]; then
             sed -i 's/BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := erofs/BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4/g' "$COMMON_MK"
-            if ! grep -q "BOARD_VNDK_VERSION" "$COMMON_MK"; then
-              echo "BOARD_VNDK_VERSION := current" >> "$COMMON_MK"
-            fi
+            grep -q "BOARD_VNDK_VERSION" "$COMMON_MK" || echo "BOARD_VNDK_VERSION := current" >> "$COMMON_MK"
           fi
-
           if [ -f "$A10_MK" ]; then
-            sed -i 's/TARGET_PREBUILT_KERNEL/#TARGET_PREBUILT_KERNEL/g' "$A10_MK"
-            sed -i 's/BOARD_PREBUILT_DTBIMAGE_DIR/#BOARD_PREBUILT_DTBIMAGE_DIR/g' "$A10_MK"
-            sed -i 's/BOARD_PREBUILT_DTBOIMAGE/#BOARD_PREBUILT_DTBOIMAGE/g' "$A10_MK"
+            sed -i 's/TARGET_PREBUILT_KERNEL/#TARGET_PREBUILT_KERNEL/g;s/BOARD_PREBUILT_DTBIMAGE_DIR/#BOARD_PREBUILT_DTBIMAGE_DIR/g;s/BOARD_PREBUILT_DTBOIMAGE/#BOARD_PREBUILT_DTBOIMAGE/g' "$A10_MK"
           fi
 
-      - name: 4. Biên dịch Vendor Image (Auto-Heal Loop tự động sửa lỗi)
+      - name: Biên dịch Vendor Image (Auto-Heal Loop tự động sửa lỗi)
         shell: bash
         run: |
           cd ~/android/lineage
           source build/envsetup.sh
-
           MAX_RETRIES=40
           COUNT=0
           JOBS=$(nproc --all)
 
           while [ $COUNT -lt $MAX_RETRIES ]; do
             COUNT=$((COUNT + 1))
-            echo "===================================================="
             echo "=== LAN THU BUILD THU $COUNT / $MAX_RETRIES (Jobs: $JOBS) ==="
-            echo "===================================================="
-
             set +e
             lunch lineage_a10-userdebug > build.log 2>&1
             LUNCH_STATUS=$?
@@ -143,75 +99,48 @@ jobs:
               break
             fi
 
-            echo ">>> Phat hien loi, he thong dang tu dong phan tich va sua... <<<"
             FIXED_ANY=0
-
-            MISSING_VNDK=$(grep -oE 'VNDK version [0-9]+ not found' build.log | grep -oE '[0-9]+' | sort -u)
-            for v in $MISSING_VNDK; do
+            for v in $(grep -oE 'VNDK version [0-9]+ not found' build.log | grep -oE '[0-9]+' | sort -u); do
               if [ ! -d "prebuilts/vndk/v$v" ]; then
-                echo "-> Tu dong tai VNDK v$v"
-                repo sync -c -j"$JOBS" --force-sync --no-clone-bundle --no-tags "prebuilts/vndk/v$v" && FIXED_ANY=1
+                repo sync -c -j4 --force-sync --no-clone-bundle --no-tags "prebuilts/vndk/v$v" && FIXED_ANY=1
               fi
             done
 
-            MISSING_PATHS=$(grep -oE '(external|system|hardware|frameworks|packages|prebuilts|tools|libcore|dalvik|art|bootable|development|cts|sdk|pdk)/[a-zA-Z0-9_./-]+' build.log | sort -u)
-            for raw_path in $MISSING_PATHS; do
+            for raw_path in $(grep -oE '(external|system|hardware|frameworks|packages|prebuilts|tools|libcore|dalvik|art|bootable|development|cts|sdk|pdk)/[a-zA-Z0-9_./-]+' build.log | sort -u); do
               for depth in 5 4 3 2 1; do
                 CANDIDATE=$(echo "$raw_path" | cut -d'/' -f1-$depth)
                 if [ ! -d "$CANDIDATE" ] && grep -qx "$CANDIDATE" all_projects.txt; then
-                  echo "-> Tu dong tai bo sung repo: $CANDIDATE"
                   set +e
-                  repo sync -c -j"$JOBS" --force-sync --no-clone-bundle --no-tags "$CANDIDATE"
-                  if [ $? -eq 0 ] && [ -d "$CANDIDATE" ]; then
-                    FIXED_ANY=1
-                  fi
+                  repo sync -c -j4 --force-sync --no-clone-bundle --no-tags "$CANDIDATE"
+                  if [ $? -eq 0 ] && [ -d "$CANDIDATE" ]; then FIXED_ANY=1; fi
                   set -e
                   break
                 fi
               done
             done
 
-            if grep -qiE 'Killed|Out of memory|segfault|cannot allocate memory' build.log; then
-              if [ "$JOBS" -gt 1 ]; then
-                JOBS=$((JOBS / 2))
-                echo "-> Phat hien thieu RAM, tu dong giam luong build xuong -j$JOBS"
-                FIXED_ANY=1
-              fi
+            if grep -qiE 'Killed|Out of memory|segfault|cannot allocate memory' build.log && [ "$JOBS" -gt 1 ]; then
+              JOBS=$((JOBS / 2))
+              FIXED_ANY=1
             fi
 
             if [ $FIXED_ANY -eq 0 ]; then
-              echo ">>> Khong the tu dong sua loi nay. In 60 dong log cuoi cung: <<<"
               tail -n 60 build.log
               exit 1
             fi
           done
 
-      - name: 5. Đóng gói file Flashable ZIP cho TWRP/OrangeFox
+      - name: Đóng gói file Flashable ZIP cho TWRP/OrangeFox
         shell: bash
         run: |
           mkdir -p ~/flashable/META-INF/com/google/android
           simg2img ~/android/lineage/out/target/product/a10/vendor.img ~/flashable/vendor.img || cp ~/android/lineage/out/target/product/a10/vendor.img ~/flashable/vendor.img
-          echo '#!/sbin/sh' > ~/flashable/META-INF/com/google/android/update-binary
-          echo 'OUTFD=/proc/self/fd/$2' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'ZIPFILE=$3' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'ui_print() { echo -e "ui_print $1\nui_print" >> $OUTFD; }' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'ui_print "Flashing Custom Vendor A10 (A17 GSI)..."' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'VENDOR_BLK=""' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'for p in /dev/block/by-name/vendor /dev/block/by-name/VENDOR /dev/block/platform/13500000.dwmmc0/by-name/VENDOR /dev/block/platform/13500000.dwmmc0/by-name/vendor; do' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo '  if [ -e "$p" ]; then VENDOR_BLK="$p"; break; fi' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'done' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'if [ -z "$VENDOR_BLK" ]; then ui_print "ERROR: Vendor partition not found!"; exit 1; fi' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'ui_print "Writing to $VENDOR_BLK..."' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'unzip -p "$ZIPFILE" "vendor.img" > "$VENDOR_BLK"' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'sync' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'ui_print "Done!"' >> ~/flashable/META-INF/com/google/android/update-binary
-          echo 'exit 0' >> ~/flashable/META-INF/com/google/android/update-binary
+          printf '#!/sbin/sh\nOUTFD=/proc/self/fd/$2\nZIPFILE=$3\nui_print() { echo -e "ui_print $1\\nui_print" >> $OUTFD; }\nui_print "Flashing Custom Vendor A10 (A17 GSI)..."\nfor p in /dev/block/by-name/vendor /dev/block/by-name/VENDOR /dev/block/platform/13500000.dwmmc0/by-name/VENDOR /dev/block/platform/13500000.dwmmc0/by-name/vendor; do [ -e "$p" ] && VENDOR_BLK="$p" && break; done\n[ -z "$VENDOR_BLK" ] && ui_print "ERROR: Vendor not found!" && exit 1\nunzip -p "$ZIPFILE" "vendor.img" > "$VENDOR_BLK"\nsync\nui_print "Done!"\nexit 0\n' > ~/flashable/META-INF/com/google/android/update-binary
           echo "#dummy" > ~/flashable/META-INF/com/google/android/updater-script
           chmod 755 ~/flashable/META-INF/com/google/android/update-binary
-          cd ~/flashable
-          zip -r9 ~/Custom_Vendor_A10_A13Base_For_A17GSI.zip .
+          cd ~/flashable && zip -r9 ~/Custom_Vendor_A10_A13Base_For_A17GSI.zip .
 
-      - name: 6. Tải lên Artifact
+      - name: Tải lên Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Custom-Vendor-A10-A17GSI
