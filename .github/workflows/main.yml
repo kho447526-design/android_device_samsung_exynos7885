@@ -1,4 +1,4 @@
-name: Build Custom Vendor A10 (Clean & Reliable)
+name: Build Custom Vendor A10 (Auto-Fix Edition)
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
 jobs:
   build_vendor:
     runs-on: ubuntu-22.04
-    timeout-minutes: 180
+    timeout-minutes: 240
 
     steps:
       - name: 1. Cài đặt công cụ Build Android
@@ -35,7 +35,7 @@ jobs:
           </manifest>
           EOF
 
-          # Sync đầy đủ các thành phần build, tools, HAL, AIDL/HIDL và device/vendor
+          # Sync các thành phần nền tảng cốt lõi
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags \
             build/make build/soong build/blueprint build/bazel build/bazel_common_rules \
             prebuilts/build-tools prebuilts/go/linux-x86 prebuilts/clang/host/linux-x86 prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 prebuilts/misc prebuilts/tools-lineage prebuilts/jdk/jdk11 \
@@ -53,11 +53,19 @@ jobs:
         run: |
           cd ~/android/lineage
           
-          # Tạo liên kết đường dẫn chuẩn mà script của Eureka yêu cầu (cả device và vendor)
-          ln -sfn $(pwd)/device/samsung/exynos7885/universal7885-common device/samsung/universal7885-common
-          ln -sfn $(pwd)/device/samsung/exynos7885/a10 device/samsung/a10
-          ln -sfn $(pwd)/vendor/samsung/exynos7885/universal7885-common vendor/samsung/universal7885-common
-          ln -sfn $(pwd)/vendor/samsung/exynos7885/a10 vendor/samsung/a10
+          # Tạo liên kết đường dẫn chuẩn cho tất cả thư mục con trong exynos7885
+          for dir in device/samsung/exynos7885/*; do
+            name=$(basename "$dir")
+            if [ -d "$dir" ] && [ "$name" != ".git" ]; then
+              ln -sfn "$(pwd)/$dir" "device/samsung/$name"
+            fi
+          done
+          for dir in vendor/samsung/exynos7885/*; do
+            name=$(basename "$dir")
+            if [ -d "$dir" ] && [ "$name" != ".git" ]; then
+              ln -sfn "$(pwd)/$dir" "vendor/samsung/$name"
+            fi
+          done
           
           # Vô hiệu hóa tự động clone local_manifests trong vendorsetup.sh
           VENDORSETUP="device/samsung/exynos7885/universal7885-common/vendorsetup.sh"
@@ -79,12 +87,56 @@ jobs:
           # Bỏ qua kiểm tra prebuilt kernel vì chỉ build vendor
           sed -i 's/TARGET_PREBUILT_KERNEL/#TARGET_PREBUILT_KERNEL/g' device/samsung/exynos7885/a10/BoardConfig.mk || true
 
-      - name: 4. Biên dịch Vendor Image
+      - name: 4. Biên dịch Vendor Image (Tự động dò & vá lỗi thiếu repo)
         run: |
           cd ~/android/lineage
           source build/envsetup.sh
-          lunch lineage_a10-userdebug
-          mka vendorimage -j$(nproc --all)
+          
+          MAX_RETRIES=15
+          COUNT=0
+          
+          while [ $COUNT -lt $MAX_RETRIES ]; do
+            COUNT=$((COUNT + 1))
+            echo "=== LAN THU BUILD THU $COUNT / $MAX_RETRIES ==="
+            
+            set +e
+            lunch lineage_a10-userdebug 2>&1 | tee build.log
+            mka vendorimage -j$(nproc --all) 2>&1 | tee -a build.log
+            BUILD_STATUS=${PIPESTATUS[0]}
+            set -e
+            
+            if [ $BUILD_STATUS -eq 0 ] && [ -f "out/target/product/a10/vendor.img" ]; then
+              echo ">>> BUILD THANH CONG VENDOR.IMG! <<<"
+              break
+            fi
+            
+            echo ">>> Phat hien loi, dang phan tich log de tu dong sua... <<<"
+            
+            # 1. Tìm các đường dẫn bị báo thiếu file/thư mục (vd: external/..., system/..., hardware/..., frameworks/..., packages/..., prebuilts/...)
+            MISSING_PATHS=$(grep -oE '(external|system|hardware|frameworks|packages|prebuilts|tools|libcore|dalvik|art)/[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)?' build.log | sort -u)
+            
+            SYNCED_ANY=0
+            for path in $MISSING_PATHS; do
+              # Cắt lấy 2 hoặc 3 cấp thư mục gốc để khớp với project trong manifest
+              P2=$(echo "$path" | cut -d'/' -f1-2)
+              P3=$(echo "$path" | cut -d'/' -f1-3)
+              
+              if [ ! -d "$P2" ] && repo list -p | grep -qx "$P2"; then
+                echo "-> Tu dong tai bo sung repo: $P2"
+                repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags "$P2" && SYNCED_ANY=1
+              elif [ ! -d "$P3" ] && repo list -p | grep -qx "$P3"; then
+                echo "-> Tu dong tai bo sung repo: $P3"
+                repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags "$P3" && SYNCED_ANY=1
+              fi
+            done
+            
+            # 2. Nếu lỗi không phải do thiếu repo trong manifest thì dừng và in lỗi cuối
+            if [ $SYNCED_ANY -eq 0 ]; then
+              echo ">>> Khong tim thay repo nao con thieu trong manifest. In 40 dong loi cuoi cung: <<<"
+              tail -n 40 build.log
+              exit 1
+            fi
+          done
 
       - name: 5. Đóng gói file Flashable ZIP cho TWRP/OrangeFox
         run: |
