@@ -1,12 +1,15 @@
-name: Build Custom Vendor A10 (Auto-Fix Edition)
+name: Build Custom Vendor A10 (100% Fully Automated)
 
 on:
+  push:
+    branches:
+      - android-13
   workflow_dispatch:
 
 jobs:
   build_vendor:
     runs-on: ubuntu-22.04
-    timeout-minutes: 240
+    timeout-minutes: 300
 
     steps:
       - name: 1. Cài đặt công cụ Build Android
@@ -14,7 +17,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush repo rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3
 
-      - name: 2. Khởi tạo & Tải các thành phần cốt lõi của LineageOS 20
+      - name: 2. Khởi tạo & Tải bộ khung cốt lõi LineageOS 20
         run: |
           mkdir -p ~/android/lineage
           cd ~/android/lineage
@@ -35,19 +38,22 @@ jobs:
           </manifest>
           EOF
 
-          # Sync các thành phần nền tảng cốt lõi
+          # Sync bộ khung nền tảng
+          set +e
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags \
             build/make build/soong build/blueprint build/bazel build/bazel_common_rules \
-            prebuilts/build-tools prebuilts/go/linux-x86 prebuilts/clang/host/linux-x86 prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 prebuilts/misc prebuilts/tools-lineage prebuilts/jdk/jdk11 \
+            prebuilts/build-tools prebuilts/go/linux-x86 prebuilts/clang/host/linux-x86 prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 prebuilts/misc prebuilts/tools-lineage prebuilts/jdk/jdk11 prebuilts/vndk/v28 prebuilts/vndk/v29 prebuilts/vndk/v30 prebuilts/vndk/v31 prebuilts/vndk/v32 \
+            frameworks/native frameworks/av frameworks/base frameworks/hardware/interfaces frameworks/opt/net/wifi frameworks/opt/telephony \
             external/golang-protobuf external/starlark-go external/selinux external/e2fsprogs external/f2fs-tools external/lz4 external/zlib external/libcxx external/libcxxabi external/compiler-rt external/jemalloc_new external/protobuf external/sqlite external/fmtlib external/jsoncpp external/boringssl external/pcre external/libcap external/minijail external/avb external/fec external/squashfs-tools external/erofs-utils external/toybox external/mksh \
-            system/core system/sepolicy system/extras system/libbase system/logging system/unwinding system/tools/mkbootimg system/tools/aidl system/tools/hidl system/tools/xsdc system/libhidl system/libhwbinder system/libfmq system/media system/security system/apex system/linkerconfig \
-            bionic libnativehelper hardware/interfaces hardware/libhardware hardware/libhardware_legacy hardware/lineage/interfaces \
+            system/core system/sepolicy system/extras system/libbase system/logging system/unwinding system/tools/mkbootimg system/tools/aidl system/tools/hidl system/tools/xsdc system/libhidl system/libhwbinder system/libfmq system/media system/security system/apex system/linkerconfig system/bt system/netd system/vold \
+            bionic libnativehelper hardware/interfaces hardware/libhardware hardware/libhardware_legacy hardware/lineage/interfaces hardware/broadcom/libbt hardware/ril \
             vendor/lineage \
             device/samsung/exynos7885 vendor/samsung/exynos7885 hardware/samsung
+          set -e
 
           # Clone trực tiếp 2 repo SLSI theo nhánh mặc định
-          git clone --depth=1 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_interfaces.git" hardware/samsung_slsi-linaro/interfaces
-          git clone --depth=1 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_openmax.git" hardware/samsung_slsi-linaro/openmax
+          git clone --depth=1 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_interfaces.git" hardware/samsung_slsi-linaro/interfaces || true
+          git clone --depth=1 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_openmax.git" hardware/samsung_slsi-linaro/openmax || true
 
       - name: 3. Áp dụng bản vá tương thích GSI Android 17 & Sửa đường dẫn Eureka
         run: |
@@ -75,6 +81,7 @@ jobs:
           fi
 
           COMMON_MK="device/samsung/exynos7885/universal7885-common/BoardConfigCommon.mk"
+          A10_MK="device/samsung/exynos7885/a10/BoardConfig.mk"
           
           # Đổi định dạng vendor sang ext4 để dễ mod trực tiếp trên điện thoại
           sed -i 's/BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := erofs/BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4/g' "$COMMON_MK" || true
@@ -84,25 +91,37 @@ jobs:
             echo "BOARD_VNDK_VERSION := current" >> "$COMMON_MK"
           fi
           
-          # Bỏ qua kiểm tra prebuilt kernel vì chỉ build vendor
-          sed -i 's/TARGET_PREBUILT_KERNEL/#TARGET_PREBUILT_KERNEL/g' device/samsung/exynos7885/a10/BoardConfig.mk || true
+          # Bỏ qua kiểm tra prebuilt kernel/dtb vì chỉ build vendor
+          sed -i 's/TARGET_PREBUILT_KERNEL/#TARGET_PREBUILT_KERNEL/g' "$A10_MK" || true
+          sed -i 's/BOARD_PREBUILT_DTBIMAGE_DIR/#BOARD_PREBUILT_DTBIMAGE_DIR/g' "$A10_MK" || true
+          sed -i 's/BOARD_PREBUILT_DTBOIMAGE/#BOARD_PREBUILT_DTBOIMAGE/g' "$A10_MK" || true
 
-      - name: 4. Biên dịch Vendor Image (Tự động dò & vá lỗi thiếu repo)
+      - name: 4. Biên dịch Vendor Image (Auto-Heal Loop tự động sửa lỗi)
         run: |
           cd ~/android/lineage
           source build/envsetup.sh
           
-          MAX_RETRIES=15
+          repo list -p > all_projects.txt
+          
+          MAX_RETRIES=40
           COUNT=0
+          JOBS=$(nproc --all)
           
           while [ $COUNT -lt $MAX_RETRIES ]; do
             COUNT=$((COUNT + 1))
-            echo "=== LAN THU BUILD THU $COUNT / $MAX_RETRIES ==="
+            echo "===================================================="
+            echo "=== LAN THU BUILD THU $COUNT / $MAX_RETRIES (Jobs: $JOBS) ==="
+            echo "===================================================="
             
             set +e
-            lunch lineage_a10-userdebug 2>&1 | tee build.log
-            mka vendorimage -j$(nproc --all) 2>&1 | tee -a build.log
-            BUILD_STATUS=${PIPESTATUS[0]}
+            lunch lineage_a10-userdebug > build.log 2>&1
+            LUNCH_STATUS=$?
+            if [ $LUNCH_STATUS -eq 0 ]; then
+              mka vendorimage -j"$JOBS" >> build.log 2>&1
+              BUILD_STATUS=$?
+            else
+              BUILD_STATUS=$LUNCH_STATUS
+            fi
             set -e
             
             if [ $BUILD_STATUS -eq 0 ] && [ -f "out/target/product/a10/vendor.img" ]; then
@@ -110,30 +129,49 @@ jobs:
               break
             fi
             
-            echo ">>> Phat hien loi, dang phan tich log de tu dong sua... <<<"
+            echo ">>> Phat hien loi, he thong dang tu dong phan tich va sua... <<<"
+            FIXED_ANY=0
             
-            # 1. Tìm các đường dẫn bị báo thiếu file/thư mục (vd: external/..., system/..., hardware/..., frameworks/..., packages/..., prebuilts/...)
-            MISSING_PATHS=$(grep -oE '(external|system|hardware|frameworks|packages|prebuilts|tools|libcore|dalvik|art)/[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)?' build.log | sort -u)
-            
-            SYNCED_ANY=0
-            for path in $MISSING_PATHS; do
-              # Cắt lấy 2 hoặc 3 cấp thư mục gốc để khớp với project trong manifest
-              P2=$(echo "$path" | cut -d'/' -f1-2)
-              P3=$(echo "$path" | cut -d'/' -f1-3)
-              
-              if [ ! -d "$P2" ] && repo list -p | grep -qx "$P2"; then
-                echo "-> Tu dong tai bo sung repo: $P2"
-                repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags "$P2" && SYNCED_ANY=1
-              elif [ ! -d "$P3" ] && repo list -p | grep -qx "$P3"; then
-                echo "-> Tu dong tai bo sung repo: $P3"
-                repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags "$P3" && SYNCED_ANY=1
+            # 1. Tự động tải bổ sung nếu báo thiếu VNDK version cụ thể
+            MISSING_VNDK=$(grep -oE 'VNDK version [0-9]+ not found' build.log | grep -oE '[0-9]+' | sort -u)
+            for v in $MISSING_VNDK; do
+              if [ ! -d "prebuilts/vndk/v$v" ]; then
+                echo "-> Tu dong tai VNDK v$v"
+                repo sync -c -j"$JOBS" --force-sync --no-clone-bundle --no-tags "prebuilts/vndk/v$v" && FIXED_ANY=1
               fi
             done
+
+            # 2. Tự động tìm và tải mọi thư mục project còn thiếu trong manifest
+            MISSING_PATHS=$(grep -oE '(external|system|hardware|frameworks|packages|prebuilts|tools|libcore|dalvik|art|bootable|development|cts|sdk|pdk)/[a-zA-Z0-9_./-]+' build.log | sort -u)
+            for raw_path in $MISSING_PATHS; do
+              for depth in 5 4 3 2 1; do
+                CANDIDATE=$(echo "$raw_path" | cut -d'/' -f1-$depth)
+                if [ ! -d "$CANDIDATE" ] && grep -qx "$CANDIDATE" all_projects.txt; then
+                  echo "-> Tu dong tai bo sung repo: $CANDIDATE"
+                  set +e
+                  repo sync -c -j"$JOBS" --force-sync --no-clone-bundle --no-tags "$CANDIDATE"
+                  if [ $? -eq 0 ] && [ -d "$CANDIDATE" ]; then
+                    FIXED_ANY=1
+                  fi
+                  set -e
+                  break
+                fi
+              done
+            done
             
-            # 2. Nếu lỗi không phải do thiếu repo trong manifest thì dừng và in lỗi cuối
-            if [ $SYNCED_ANY -eq 0 ]; then
-              echo ">>> Khong tim thay repo nao con thieu trong manifest. In 40 dong loi cuoi cung: <<<"
-              tail -n 40 build.log
+            # 3. Tự động giảm số luồng CPU nếu gặp lỗi tràn RAM
+            if grep -qiE 'Killed|Out of memory|segfault|cannot allocate memory' build.log; then
+              if [ "$JOBS" -gt 1 ]; then
+                JOBS=$((JOBS / 2))
+                echo "-> Phat hien thieu RAM, tu dong giam luong build xuong -j$JOBS"
+                FIXED_ANY=1
+              fi
+            fi
+
+            # 4. Nếu vẫn không tự khắc phục được thì in 60 dòng lỗi cuối cùng
+            if [ $FIXED_ANY -eq 0 ]; then
+              echo ">>> Khong the tu dong sua loi nay. In 60 dong log cuoi cung: <<<"
+              tail -n 60 build.log
               exit 1
             fi
           done
