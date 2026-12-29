@@ -1,4 +1,4 @@
-name: Build Custom Vendor A10 (Fast Minimal Build)
+name: Build Custom Vendor A10 (Clean & Reliable)
 
 on:
   workflow_dispatch:
@@ -6,44 +6,46 @@ on:
 jobs:
   build_vendor:
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 180
 
     steps:
-      - name: 1. Cài đặt công cụ Build Android & Go
+      - name: 1. Cài đặt công cụ Build Android
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg golang-go gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush repo rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3
 
-      - name: 2. Tải siêu nhanh các Repo cốt lõi để build Vendor
+      - name: 2. Khởi tạo & Tải các thành phần cốt lõi của LineageOS 20
         run: |
           mkdir -p ~/android/lineage
           cd ~/android/lineage
-          GH="https://github.com"
+          git config --global user.name "kho447526-design"
+          git config --global user.email "builder@github.com"
+          git config --global color.ui false
           
-          # 1. Device, Vendor & Hardware của Galaxy A10 (Exynos 7885)
-          git clone --depth=1 -b android-13 "$GH/kho447526-design/android_device_samsung_exynos7885.git" device/samsung/exynos7885
-          git clone --depth=1 -b android-13 "$GH/eurekadevelopment/android_vendor_samsung_exynos7885.git" vendor/samsung/exynos7885
-          git clone --depth=1 -b lineage-20 "$GH/LineageOS/android_hardware_samsung.git" hardware/samsung
-          git clone --depth=1 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_interfaces.git" hardware/samsung_slsi-linaro/interfaces
-          git clone --depth=1 "$GH/eurekadevelopment/android_hardware_samsung_slsi-linaro_openmax.git" hardware/samsung_slsi-linaro/openmax
+          MANIFEST_URL="https://github.com""/LineageOS/android.git"
+          repo init -u "$MANIFEST_URL" -b lineage-20.0 --depth=1
 
-          # 2. Hệ thống Build tối thiểu của LineageOS 20 (Android 13)
-          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_build.git" build/make
-          ln -sf build/make/core/root.mk Makefile
-          ln -sf make/envsetup.sh build/envsetup.sh
-          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_build_soong.git" build/soong
-          ln -sf soong/root.bp Android.bp
-          ln -sf soong/bootstrap.bash bootstrap.bash
-          git clone --depth=1 "$GH/LineageOS/android_build_blueprint.git" build/blueprint
-          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_vendor_lineage.git" vendor/lineage
-          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_system_sepolicy.git" system/sepolicy
-          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_system_core.git" system/core
-          git clone --depth=1 "$GH/LineageOS/android_external_selinux.git" external/selinux
-          git clone --depth=1 -b lineage-20.0 "$GH/LineageOS/android_prebuilts_build-tools.git" prebuilts/build-tools
+          mkdir -p .repo/local_manifests
+          cat << 'EOF' > .repo/local_manifests/a10.xml
+          <?xml version="1.0" encoding="UTF-8"?>
+          <manifest>
+            <project name="kho447526-design/android_device_samsung_exynos7885" path="device/samsung/exynos7885" remote="github" revision="android-13" />
+            <project name="eurekadevelopment/android_vendor_samsung_exynos7885" path="vendor/samsung/exynos7885" remote="github" revision="android-13" />
+            <project name="LineageOS/android_hardware_samsung" path="hardware/samsung" remote="github" revision="lineage-20" />
+            <project name="eurekadevelopment/android_hardware_samsung_slsi-linaro_interfaces" path="hardware/samsung_slsi-linaro/interfaces" remote="github" revision="master" />
+            <project name="eurekadevelopment/android_hardware_samsung_slsi-linaro_openmax" path="hardware/samsung_slsi-linaro/openmax" remote="github" revision="master" />
+          </manifest>
+          EOF
 
-          # Liên kết Go hệ thống vào prebuilts/go/linux-x86 để Soong chạy ngay
-          mkdir -p prebuilts/go/linux-x86
-          ln -sf /usr/lib/go/* prebuilts/go/linux-x86/
+          # Chỉ sync các thư mục cần thiết để build vendor (bỏ qua apps, frameworks, packages nặng)
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags \
+            build/make build/soong build/blueprint \
+            prebuilts/build-tools prebuilts/go/linux-x86 prebuilts/clang/host/linux-x86 prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 prebuilts/misc prebuilts/tools-lineage \
+            external/golang-protobuf external/selinux external/e2fsprogs external/f2fs-tools external/lz4 external/zlib external/libcxx external/libcxxabi external/compiler-rt external/jemalloc_new external/protobuf \
+            system/core system/sepolicy system/extras system/libbase system/logging system/unwinding system/tools/mkbootimg \
+            bionic libnativehelper hardware/interfaces hardware/libhardware hardware/libhardware_legacy \
+            vendor/lineage \
+            device/samsung/exynos7885 vendor/samsung/exynos7885 hardware/samsung hardware/samsung_slsi-linaro/interfaces hardware/samsung_slsi-linaro/openmax
 
       - name: 3. Áp dụng bản vá tương thích GSI Android 17 & Sửa đường dẫn Eureka
         run: |
